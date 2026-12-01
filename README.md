@@ -1,61 +1,66 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Sewa Jersey Pangkalpinang
 
-# Run and deploy your AI Studio app
+Aplikasi web untuk melihat dan menyewa jersey serta bola futsal di Pangkalpinang. Pelanggan dapat memilih produk dan tanggal sewa, mengatur pengambilan atau pengantaran, melihat zona layanan pada peta, dan mengelola pesanan. Admin dapat mengelola katalog, pesanan, pembayaran, dan pengembalian.
 
-This contains everything you need to run your app locally.
+## Fitur
 
-View your app in AI Studio: https://ai.studio/apps/bcbc5f4e-f9af-46ee-b29f-9385286c662f
+- Katalog jersey dan bola futsal.
+- Akun dengan peran admin dan pelanggan.
+- Penyewaan berdasarkan tanggal dan pemeriksaan ketersediaan.
+- Checkout tunai dengan pilihan pengambilan di toko atau pengantaran.
+- Peta outlet dan zona layanan administratif Pangkalpinang menggunakan OpenStreetMap.
+- Pengelolaan pengembalian perlengkapan dan denda keterlambatan.
+- Pengalihan ke WhatsApp setelah checkout berhasil.
+- Verifikasi QR Code: belum tersedia pada implementasi saat ini.
 
-## Run Locally
+## Teknologi
 
-**Prerequisites:**  Node.js
+- React dan TypeScript
+- Tailwind CSS
+- Vite
+- Node.js dan Express.js
+- MySQL
+- Leaflet dan OpenStreetMap
 
+## Instalasi dan menjalankan aplikasi
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+**Prasyarat:** Node.js dan npm. MySQL diperlukan jika aplikasi dijalankan menggunakan database MySQL.
 
-## Database Migration for Delivery Orders
+```bash
+git clone https://github.com/farrelnaya76-ship-it/sewa-jersey-pangkalpinang.git
+cd sewa-jersey-pangkalpinang
+npm install
+npm run dev
+```
 
-Before using delivery checkout with an existing MySQL database, run
-`backend/sql/migrate_rental_delivery.sql` once. New databases created from
-`backend/sql/db_sewa_jersey_futsal.sql` already include the delivery fields.
+Server pengembangan menjalankan aplikasi pada `http://localhost:3000`. Jika MySQL tidak tersedia, backend dapat beralih ke penyimpanan in-memory. Untuk memaksa mode tersebut, buat file `.env` di root proyek:
 
-Delivery is free inside the service-zone polygon. Outside the zone, the fee is
-Rp10,000 plus Rp2,000 per kilometer (rounded up), calculated from the nearest
-zone boundary using straight-line distance. The nearest active outlet is still
-selected for fulfillment, but is not used as the delivery-fee origin.
-The polygon follows Pangkalpinang's administrative boundary from OpenStreetMap
-relation 11018585; map attribution credits OpenStreetMap contributors (ODbL).
+```env
+USE_MOCK_DB=true
+```
 
-## Database Migration for Jersey Prices
+Untuk memakai MySQL, impor skema awal dari `backend/sql/db_sewa_jersey_futsal.sql`, lalu atur koneksi melalui file `.env` di root proyek:
 
-For an existing MySQL database, run `backend/sql/migrate_jersey_price_10000.sql`
-once to set all jersey rental prices to Rp10,000 per jersey per day. New
-databases created from `backend/sql/db_sewa_jersey_futsal.sql` use the same price.
+```env
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=db_sewa_jersey_futsal
+```
 
-## Removing the Bukit Intan Branch
+Jangan unggah file `.env` atau kredensial database ke GitHub.
 
-For an existing MySQL database, run `backend/sql/migrate_remove_branch_bukit_intan.sql`
-once. This deactivates the branch while preserving its historical rental records.
-New databases created from `backend/sql/db_sewa_jersey_futsal.sql` include only
-the active outlets.
+## Migrasi database
 
-## Updating the Main Store Coordinates
+Jalankan migrasi yang sesuai satu kali pada database lama. Database baru yang dibuat dari skema awal sudah menggunakan struktur terbaru.
 
-For an existing MySQL database, run `backend/sql/migrate_main_store_coordinates.sql`
-once to move Toko Utama to the updated coordinates. New databases created from
-`backend/sql/db_sewa_jersey_futsal.sql` use the updated coordinates.
+- Ketersediaan sewa berdasarkan tanggal: `backend/sql/migrate_date_based_availability.sql`
+- Pengantaran pesanan: `backend/sql/migrate_rental_delivery.sql`
+- Harga sewa jersey: `backend/sql/migrate_jersey_price_10000.sql`
+- Menonaktifkan cabang Bukit Intan: `backend/sql/migrate_remove_branch_bukit_intan.sql`
+- Memperbarui koordinat toko utama: `backend/sql/migrate_main_store_coordinates.sql`
 
-## Rental Availability by Date
+## Zona layanan dan pengantaran
 
-For an existing MySQL database, run `backend/sql/migrate_date_based_availability.sql`
-once before using date-based availability. It restores active reservations to
-the product rental-capacity values; new rentals are then checked against
-overlapping rental dates instead of reducing stock globally. Pending, confirmed,
-and rented orders reserve capacity for their selected dates until their status
-changes or their rental period ends.
+Zona layanan mengikuti batas administratif Pangkalpinang dari relasi OpenStreetMap 11018585. Biaya pengantaran gratis di dalam zona. Di luar zona, biaya dihitung dari batas zona, bukan dari outlet terdekat: Rp10.000 ditambah Rp2.000 per kilometer (dibulatkan ke atas). Peta menampilkan atribusi kepada kontributor OpenStreetMap; datanya tersedia di bawah lisensi ODbL.
