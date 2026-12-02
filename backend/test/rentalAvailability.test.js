@@ -54,3 +54,39 @@ test('available quantity cannot fall below zero', () => {
   assert.equal(getAvailableQuantity(4, 6), 0);
   assert.equal(getAvailableQuantity(10, 3), 7);
 });
+
+test('location-specific reservations do not reduce stock at other outlets', () => {
+  const rentals = [
+    {
+      rental_id: 1,
+      location_id: 1,
+      rental_status: 'pending',
+      start_date: '2026-12-10',
+      due_date: '2026-12-12',
+    },
+    {
+      rental_id: 2,
+      location_id: 2,
+      rental_status: 'confirmed',
+      start_date: '2026-12-10',
+      due_date: '2026-12-12',
+    },
+  ];
+  const rentalItems = [
+    { rental_id: 1, product_id: 3, quantity: 4 },
+    { rental_id: 2, product_id: 3, quantity: 6 },
+  ];
+
+  assert.equal(
+    getReservedQuantityForPeriod(rentals, rentalItems, 3, '2026-12-10', '2026-12-12', 1),
+    4
+  );
+  assert.equal(
+    getReservedQuantityForPeriod(rentals, rentalItems, 3, '2026-12-10', '2026-12-12', 2),
+    6
+  );
+  assert.equal(
+    getReservedQuantityForPeriod(rentals, rentalItems, 3, '2026-12-10', '2026-12-12'),
+    10
+  );
+});

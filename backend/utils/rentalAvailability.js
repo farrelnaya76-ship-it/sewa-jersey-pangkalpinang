@@ -18,13 +18,15 @@ export function getReservedQuantityForPeriod(
   rentalItems,
   productId,
   startDate,
-  dueDate
+  dueDate,
+  locationId
 ) {
   const overlappingRentalIds = new Set(
     rentals
       .filter(
         (rental) =>
           RESERVING_STATUSES.has(rental.rental_status) &&
+          (locationId === undefined || rental.location_id === locationId) &&
           rental.start_date <= dueDate &&
           rental.due_date >= startDate
       )

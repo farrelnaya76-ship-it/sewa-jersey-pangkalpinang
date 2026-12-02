@@ -7,9 +7,15 @@ interface AuthViewProps {
   onSuccess: (user: User) => void;
   onCancel: () => void;
   pendingCheckoutNotice?: boolean;
+  pendingCartProductName?: string;
 }
 
-export function AuthView({ onSuccess, onCancel, pendingCheckoutNotice }: AuthViewProps) {
+export function AuthView({
+  onSuccess,
+  onCancel,
+  pendingCheckoutNotice,
+  pendingCartProductName,
+}: AuthViewProps) {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -57,7 +63,9 @@ export function AuthView({ onSuccess, onCancel, pendingCheckoutNotice }: AuthVie
           <p className="text-sm text-slate-400 mt-2">
             {pendingCheckoutNotice
               ? 'Silakan masuk atau daftar terlebih dahulu untuk menyelesaikan penyewaan di keranjang Anda.'
-              : 'Kelola penyewaan jersey futsal, pantau pembayaran, dan lihat riwayat transaksi Anda.'}
+              : pendingCartProductName
+                ? `Silakan masuk atau daftar terlebih dahulu. ${pendingCartProductName} akan ditambahkan ke keranjang setelah Anda berhasil masuk.`
+                : 'Kelola penyewaan jersey futsal, pantau pembayaran, dan lihat riwayat transaksi Anda.'}
           </p>
         </div>
 

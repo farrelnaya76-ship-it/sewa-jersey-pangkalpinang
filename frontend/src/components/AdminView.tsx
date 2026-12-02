@@ -47,7 +47,6 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
   const [prodPrice, setProdPrice] = useState('35000');
   const [prodStockTotal, setProdStockTotal] = useState('10');
   const [teamName, setTeamName] = useState('');
-  const [jerseySize, setJerseySize] = useState('M / L / XL');
   const [jerseyColor, setJerseyColor] = useState('');
   const [ballSize, setBallSize] = useState('Size 4');
   const [ballBrand, setBallBrand] = useState('');
@@ -116,7 +115,7 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
         rental_price: Number(prodPrice),
         status: 'active',
         team_name: prodType === 'jersey' ? teamName : undefined,
-        size: prodType === 'jersey' ? jerseySize : undefined,
+        size: prodType === 'jersey' ? 'All Size' : undefined,
         color: prodType === 'jersey' ? jerseyColor : undefined,
         ball_size: prodType === 'ball' ? ballSize : undefined,
         brand: prodType === 'ball' ? ballBrand : undefined,
@@ -403,7 +402,7 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
                   <th className="py-3.5 px-4">Produk</th>
                   <th className="py-3.5 px-4">Tipe & Spesifikasi</th>
                   <th className="py-3.5 px-4 text-right">Harga / Hari</th>
-                  <th className="py-3.5 px-4 text-right">Kapasitas Sewa</th>
+                  <th className="py-3.5 px-4 text-right">Stok per Outlet</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4 text-right">Kontrol</th>
                 </tr>
@@ -424,7 +423,18 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
                       {formatRupiah(item.rental_price)}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono tabular-nums text-white">
-                      {item.stock_available} / {item.stock_total}
+                      {item.product_type === 'jersey' && item.location_stocks?.length ? (
+                        <div className="space-y-1">
+                          {item.location_stocks.map((stock) => (
+                            <p key={stock.location_id} className="text-xs">
+                              <span className="text-slate-400">{stock.location_name}: </span>
+                              {stock.stock_available} / {stock.stock_total}
+                            </p>
+                          ))}
+                        </div>
+                      ) : (
+                        `${item.stock_available} / ${item.stock_total}`
+                      )}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -504,6 +514,11 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
                 onChange={(e) => setLateFee(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm font-mono text-white"
               />
+              {prodType === 'jersey' && (
+                <p className="mt-1 text-[11px] text-slate-400">
+                  Jumlah ini akan tersedia di setiap outlet aktif.
+                </p>
+              )}
             </div>
 
             <div>
@@ -618,14 +633,9 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">Ukuran</label>
-                  <input
-                    type="text"
-                    required
-                    value={jerseySize}
-                    onChange={(e) => setJerseySize(e.target.value)}
-                    placeholder="M / L"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white"
-                  />
+                  <div className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                    All Size
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1">Warna</label>
@@ -669,7 +679,7 @@ export function AdminView({ rentals, inventory, loading, onRefreshAll }: AdminVi
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1">
-                Jumlah Stok Total
+                {prodType === 'jersey' ? 'Jumlah Stok per Outlet' : 'Jumlah Stok Total'}
               </label>
               <input
                 type="number"

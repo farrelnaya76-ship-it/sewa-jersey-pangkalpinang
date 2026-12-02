@@ -2,6 +2,16 @@ import type { PaymentStatus, Product, RentalStatus, ReturnStatus } from '../type
 
 export const HERO_IMAGE_URL = '/images/futsal-game.jpg';
 
+export function getProductCartCapacity(product: Product): number {
+  const outletCapacities =
+    product.product_type === 'jersey'
+      ? product.location_stocks?.map((stock) => stock.stock_available) || []
+      : [];
+  return outletCapacities.length > 0
+    ? Math.max(...outletCapacities)
+    : product.stock_available;
+}
+
 const PRODUCT_IMAGE_MAP: Record<number, string> = {
   5: '/images/bola_specs_futsal_1795587295490.jpg',
   6: '/images/bola_ortuseight_pro_1795587295019.jpg',

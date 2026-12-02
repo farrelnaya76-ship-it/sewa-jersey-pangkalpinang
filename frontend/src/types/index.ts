@@ -30,6 +30,14 @@ export interface Product {
   brand: string | null;
   stock_total: number;
   stock_available: number;
+  location_stocks?: LocationStock[];
+}
+
+export interface LocationStock {
+  location_id: number;
+  location_name: string;
+  stock_total: number;
+  stock_available: number;
 }
 
 export interface RentalLocation {

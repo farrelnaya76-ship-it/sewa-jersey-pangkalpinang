@@ -73,6 +73,7 @@ export const api = {
   checkProductAvailability(payload: {
     start_date: string;
     due_date: string;
+    location_id: number;
     items: Array<{ product_id: number; quantity: number }>;
   }) {
     return request<{

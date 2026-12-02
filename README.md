@@ -4,11 +4,14 @@ Aplikasi web untuk melihat dan menyewa jersey serta bola futsal di Pangkalpinang
 
 ## Fitur
 
+- Logo Sewa Jersey Pangkalpinang pada navigasi website.
 - Katalog jersey dan bola futsal.
+- Semua jersey menggunakan ukuran All Size, dengan stok 10 unit per model di setiap outlet.
 - Akun dengan peran admin dan pelanggan.
 - Penyewaan berdasarkan tanggal dan pemeriksaan ketersediaan.
 - Checkout tunai dengan pilihan pengambilan di toko atau pengantaran.
 - Peta outlet dan zona layanan administratif Pangkalpinang menggunakan OpenStreetMap.
+- Alamat tujuan pengantaran dicari dari koordinat pin melalui reverse geocoding OpenStreetMap. Jika nama jalan tidak tersedia pada data untuk lokasi tersebut, pelanggan dapat melengkapinya secara manual; aplikasi tidak mengganti dengan nama jalan lain yang hanya berada di dekat pin.
 - Pengelolaan pengembalian perlengkapan dan denda keterlambatan.
 - Pengalihan ke WhatsApp setelah checkout berhasil.
 - Verifikasi QR Code: belum tersedia pada implementasi saat ini.
@@ -60,6 +63,7 @@ Jalankan migrasi yang sesuai satu kali pada database lama. Database baru yang di
 - Harga sewa jersey: `backend/sql/migrate_jersey_price_10000.sql`
 - Menonaktifkan cabang Bukit Intan: `backend/sql/migrate_remove_branch_bukit_intan.sql`
 - Memperbarui koordinat toko utama: `backend/sql/migrate_main_store_coordinates.sql`
+- Ukuran All Size dan stok jersey per outlet: `backend/sql/migrate_jersey_all_size_and_outlet_stock.sql`
 
 ## Zona layanan dan pengantaran
 

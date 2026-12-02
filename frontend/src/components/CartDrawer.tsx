@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Calendar,
   CheckCircle2,
@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import { api } from '../services/api';
 import type { CartItem, PaymentMethod, Rental, RentalLocation, User } from '../types';
-import { calculateDaysInclusive, formatRupiah, getProductImage } from '../utils/format';
+import {
+  calculateDaysInclusive,
+  formatRupiah,
+  getProductCartCapacity,
+  getProductImage,
+} from '../utils/format';
 import {
   calculateDeliveryFee,
   DELIVERY_OUTSIDE_BASE_FEE,
@@ -55,6 +60,94 @@ interface DeliveryPoint {
 interface ProductAvailability {
   stock_available: number;
   can_rent: boolean;
+}
+
+interface ReverseGeocodeResponse {
+  display_name?: unknown;
+  address?: Record<string, unknown>;
+}
+
+interface ResolvedDeliveryAddress {
+  address: string;
+  streetNotice: string | null;
+}
+
+const REVERSE_GEOCODE_INTERVAL_MS = 1100;
+
+function waitForReverseGeocodeInterval(signal: AbortSignal, lastRequestAt: number) {
+  const delay = Math.max(0, REVERSE_GEOCODE_INTERVAL_MS - (Date.now() - lastRequestAt));
+  if (delay === 0) return Promise.resolve();
+
+  return new Promise<void>((resolve, reject) => {
+    let timeout: number;
+    const handleAbort = () => {
+      window.clearTimeout(timeout);
+      reject(new DOMException('Reverse geocoding was cancelled.', 'AbortError'));
+    };
+
+    timeout = window.setTimeout(() => {
+      signal.removeEventListener('abort', handleAbort);
+      resolve();
+    }, delay);
+    signal.addEventListener('abort', handleAbort, { once: true });
+    if (signal.aborted) handleAbort();
+  });
+}
+
+async function getDeliveryAddress(
+  point: DeliveryPoint,
+  signal: AbortSignal
+): Promise<ResolvedDeliveryAddress> {
+  const query = new URLSearchParams({
+    format: 'jsonv2',
+    lat: String(point.latitude),
+    lon: String(point.longitude),
+    zoom: '18',
+    addressdetails: '1',
+    'accept-language': 'id',
+  });
+  const response = await fetch(
+    `https://nominatim.openstreetmap.org/reverse?${query.toString()}`,
+    {
+      headers: { Accept: 'application/json' },
+      signal,
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Layanan alamat merespons dengan status ${response.status}.`);
+  }
+
+  const result = (await response.json()) as ReverseGeocodeResponse;
+  if (typeof result.display_name !== 'string' || !result.display_name.trim()) {
+    throw new Error('Alamat tidak tersedia untuk titik ini.');
+  }
+
+  const displayName = result.display_name.trim();
+  const addressStreet = [
+    result.address?.road,
+    result.address?.pedestrian,
+    result.address?.footway,
+    result.address?.cycleway,
+  ].find((street): street is string => typeof street === 'string' && street.trim().length > 0);
+
+  if (addressStreet) {
+    const streetName = addressStreet.trim();
+    const address = displayName.toLocaleLowerCase().includes(streetName.toLocaleLowerCase())
+      ? displayName
+      : `${streetName}, ${displayName}`;
+
+    return {
+      address: address.slice(0, 500),
+      streetNotice: null,
+    };
+  }
+
+  return {
+    address: displayName.slice(0, 500),
+    streetNotice:
+      'Nama jalan belum tercatat tepat di titik ini pada OpenStreetMap. Tambahkan nama jalan atau patokan secara manual.',
+  };
 }
 
 function getDistanceKm(from: DeliveryPoint, to: DeliveryPoint): number {
@@ -112,7 +205,14 @@ export function CartDrawer({
   const [fulfillmentMethod, setFulfillmentMethod] = useState<FulfillmentMethod>('pickup');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryPoint, setDeliveryPoint] = useState<DeliveryPoint | null>(null);
+  const [lookingUpDeliveryAddress, setLookingUpDeliveryAddress] = useState(false);
+  const [deliveryAddressLookupError, setDeliveryAddressLookupError] = useState<string | null>(
+    null
+  );
+  const [deliveryStreetNotice, setDeliveryStreetNotice] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
+  const reverseGeocodeController = useRef<AbortController | null>(null);
+  const lastReverseGeocodeAt = useRef(0);
   const paymentMethod: PaymentMethod = 'Tunai di Toko';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +236,13 @@ export function CartDrawer({
       document.body.style.overflow = previousOverflow;
     };
   }, [isOpen]);
+
+  useEffect(
+    () => () => {
+      reverseGeocodeController.current?.abort();
+    },
+    []
+  );
 
   useEffect(() => {
     if (!isOpen || items.length === 0) {
@@ -161,6 +268,7 @@ export function CartDrawer({
       .checkProductAvailability({
         start_date: startDate,
         due_date: dueDate,
+        location_id: locationId,
         items: items.map((item) => ({
           product_id: item.product.product_id,
           quantity: item.quantity,
@@ -193,7 +301,7 @@ export function CartDrawer({
     return () => {
       isCurrentRequest = false;
     };
-  }, [isOpen, items, startDate, dueDate]);
+  }, [isOpen, items, startDate, dueDate, locationId]);
 
   const selectedLocation = locations.find((location) => location.location_id === locationId);
   const nearestDeliveryLocation = deliveryPoint
@@ -230,6 +338,45 @@ export function CartDrawer({
 
   if (!isOpen) return null;
 
+  async function handleSetDeliveryPoint(point: DeliveryPoint) {
+    reverseGeocodeController.current?.abort();
+    const controller = new AbortController();
+    reverseGeocodeController.current = controller;
+
+    setDeliveryPoint(point);
+    setDeliveryAddress('');
+    setLookingUpDeliveryAddress(true);
+    setDeliveryAddressLookupError(null);
+    setDeliveryStreetNotice(null);
+    setError(null);
+
+    const nearest = getNearestLocation(locations, point);
+    if (nearest) setLocationId(nearest.location_id);
+
+    try {
+      await waitForReverseGeocodeInterval(controller.signal, lastReverseGeocodeAt.current);
+      if (controller.signal.aborted) return;
+      lastReverseGeocodeAt.current = Date.now();
+      const result = await getDeliveryAddress(point, controller.signal);
+      if (!controller.signal.aborted) {
+        setDeliveryAddress(result.address);
+        setDeliveryStreetNotice(result.streetNotice);
+      }
+    } catch (lookupError) {
+      if (controller.signal.aborted) return;
+      setDeliveryAddressLookupError(
+        lookupError instanceof Error
+          ? lookupError.message
+          : 'Alamat tidak dapat ditemukan. Masukkan alamat secara manual.'
+      );
+    } finally {
+      if (reverseGeocodeController.current === controller) {
+        reverseGeocodeController.current = null;
+        setLookingUpDeliveryAddress(false);
+      }
+    }
+  }
+
   function handleUseCurrentLocation() {
     setError(null);
     if (!navigator.geolocation) {
@@ -244,9 +391,7 @@ export function CartDrawer({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         };
-        setDeliveryPoint(point);
-        const nearest = getNearestLocation(locations, point);
-        if (nearest) setLocationId(nearest.location_id);
+        void handleSetDeliveryPoint(point);
         setLocating(false);
       },
       (geoError) => {
@@ -461,7 +606,7 @@ export function CartDrawer({
                             onClick={() =>
                               onUpdateQty(
                                 product.product_id,
-                                Math.min(product.stock_available, quantity + 1)
+                                Math.min(getProductCartCapacity(product), quantity + 1)
                               )
                             }
                             aria-label="Tambah jumlah"
@@ -525,12 +670,35 @@ export function CartDrawer({
                     <textarea
                       id="delivery-address"
                       value={deliveryAddress}
-                      onChange={(event) => setDeliveryAddress(event.target.value)}
+                      onChange={(event) => {
+                        setDeliveryAddress(event.target.value);
+                        setDeliveryAddressLookupError(null);
+                        setDeliveryStreetNotice(null);
+                      }}
+                      disabled={lookingUpDeliveryAddress}
                       maxLength={500}
                       rows={3}
-                      placeholder="Masukkan nama jalan, nomor rumah, kelurahan, dan patokan"
-                      className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                      placeholder={
+                        lookingUpDeliveryAddress
+                          ? 'Mencari alamat dari titik peta...'
+                          : 'Alamat otomatis dari peta; tambahkan nomor rumah atau patokan bila perlu'
+                      }
+                      className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none disabled:cursor-wait disabled:opacity-70"
                     />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                      Alamat diambil otomatis dari OpenStreetMap setelah pin tujuan dipilih.
+                      Periksa kembali dan tambahkan detail rumah jika diperlukan.
+                    </p>
+                    {deliveryAddressLookupError && (
+                      <p className="mt-1.5 text-xs text-rose-300" role="status">
+                        {deliveryAddressLookupError} Anda tetap dapat mengisi alamat secara manual.
+                      </p>
+                    )}
+                    {deliveryStreetNotice && (
+                      <p className="mt-1.5 text-xs text-amber-300" role="status">
+                        {deliveryStreetNotice}
+                      </p>
+                    )}
                   </div>
                   <div className="rounded-xl border border-amber-400/20 bg-amber-500/5 p-3">
                     <div className="flex items-center justify-between gap-3 text-xs">
@@ -619,7 +787,7 @@ export function CartDrawer({
                         >
                           {item.product.product_name}:{' '}
                           {productAvailability
-                            ? `${productAvailability.stock_available} unit tersedia`
+                            ? `${productAvailability.stock_available} unit tersedia di outlet pilihan`
                             : 'Belum dapat diperiksa'}
                           {productAvailability &&
                             productAvailability.stock_available < item.quantity &&
@@ -702,7 +870,7 @@ export function CartDrawer({
                     </h3>
                     <p className="mt-1 text-xs text-slate-400">
                       {fulfillmentMethod === 'delivery'
-                        ? 'Klik peta untuk menandai tujuan pengantaran.'
+                        ? 'Klik peta untuk menandai tujuan; alamat lengkap akan dicari otomatis.'
                         : 'Klik marker outlet untuk memilih lokasi pengambilan.'}
                     </p>
                   </div>
@@ -737,17 +905,24 @@ export function CartDrawer({
                       onSelectLocation={
                         fulfillmentMethod === 'pickup' ? setLocationId : undefined
                       }
+                      deliveryRouteOrigin={
+                        fulfillmentMethod === 'delivery' ? nearestDeliveryLocation : null
+                      }
                       deliveryPoint={
                         fulfillmentMethod === 'delivery' ? deliveryPoint : null
                       }
+                      deliveryAddress={
+                        fulfillmentMethod === 'delivery' ? deliveryAddress : undefined
+                      }
+                      deliveryAddressLoading={
+                        fulfillmentMethod === 'delivery' && lookingUpDeliveryAddress
+                      }
+                      deliveryStreetNotice={
+                        fulfillmentMethod === 'delivery' ? deliveryStreetNotice : undefined
+                      }
                       onPickDeliveryPoint={
                         fulfillmentMethod === 'delivery'
-                          ? (point) => {
-                              setDeliveryPoint(point);
-                              const nearest = getNearestLocation(locations, point);
-                              if (nearest) setLocationId(nearest.location_id);
-                              setError(null);
-                            }
+                          ? handleSetDeliveryPoint
                           : undefined
                       }
                     />
@@ -760,6 +935,20 @@ export function CartDrawer({
                 {fulfillmentMethod === 'delivery' && deliveryPoint ? (
                   <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
                     <p className="text-sm font-semibold text-white">Pin tujuan pengantaran</p>
+                    {lookingUpDeliveryAddress ? (
+                      <p className="mt-1 text-xs text-amber-300">Mencari alamat lengkap...</p>
+                    ) : deliveryAddress ? (
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        {deliveryAddress}
+                      </p>
+                    ) : deliveryAddressLookupError ? (
+                      <p className="mt-1 text-xs text-rose-300">
+                        Alamat belum ditemukan. Silakan isi secara manual.
+                      </p>
+                    ) : null}
+                    {deliveryStreetNotice && (
+                      <p className="mt-1 text-xs text-amber-300">{deliveryStreetNotice}</p>
+                    )}
                     <p className="mt-1 text-xs text-slate-400">
                       {deliveryPoint.latitude.toFixed(5)}, {deliveryPoint.longitude.toFixed(5)}
                     </p>

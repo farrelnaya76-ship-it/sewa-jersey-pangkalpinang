@@ -7,6 +7,7 @@ import { HistoryView } from './components/HistoryView';
 import { Navbar, type ActivePage } from './components/Navbar';
 import { api, setAuthToken } from './services/api';
 import type { CartItem, Product, Rental, RentalLocation, User } from './types';
+import { getProductCartCapacity } from './utils/format';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -19,6 +20,7 @@ export default function App() {
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [pendingCheckoutRedirect, setPendingCheckoutRedirect] = useState(false);
+  const [pendingCartProduct, setPendingCartProduct] = useState<Product | null>(null);
 
   const [userRentals, setUserRentals] = useState<Rental[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -89,10 +91,23 @@ export default function App() {
   }
 
   function handleAddToCart(product: Product) {
+    if (!user) {
+      setPendingCartProduct(product);
+      setPendingCheckoutRedirect(false);
+      setCartOpen(false);
+      setActivePage('auth');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    addProductToCart(product);
+  }
+
+  function addProductToCart(product: Product) {
     setCartItems((prev) => {
       const existing = prev.find((i) => i.product.product_id === product.product_id);
       if (existing) {
-        const nextQty = Math.min(product.stock_available, existing.quantity + 1);
+        const nextQty = Math.min(getProductCartCapacity(product), existing.quantity + 1);
         return prev.map((i) =>
           i.product.product_id === product.product_id ? { ...i, quantity: nextQty } : i
         );
@@ -110,7 +125,7 @@ export default function App() {
     setCartItems((prev) =>
       prev.map((i) =>
         i.product.product_id === productId
-          ? { ...i, quantity: Math.min(i.product.stock_available, quantity) }
+          ? { ...i, quantity: Math.min(getProductCartCapacity(i.product), quantity) }
           : i
       )
     );
@@ -134,6 +149,11 @@ export default function App() {
         setCartOpen(true);
       }
     }
+
+    if (pendingCartProduct) {
+      addProductToCart(pendingCartProduct);
+      setPendingCartProduct(null);
+    }
   }
 
   function handleLogout() {
@@ -142,6 +162,7 @@ export default function App() {
     setUserRentals([]);
     setAdminRentals([]);
     setAdminInventory([]);
+    setPendingCartProduct(null);
     setActivePage('catalog');
   }
 
@@ -183,9 +204,11 @@ export default function App() {
         {activePage === 'auth' && (
           <AuthView
             pendingCheckoutNotice={pendingCheckoutRedirect}
+            pendingCartProductName={pendingCartProduct?.product_name}
             onSuccess={handleAuthSuccess}
             onCancel={() => {
               setPendingCheckoutRedirect(false);
+              setPendingCartProduct(null);
               setActivePage('catalog');
             }}
           />

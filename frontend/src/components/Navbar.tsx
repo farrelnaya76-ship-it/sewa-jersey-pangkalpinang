@@ -32,17 +32,32 @@ export function Navbar({
 
   return (
     <header className="sticky top-0 z-40 bg-[#080d1a]/90 backdrop-blur-md border-b border-slate-800/80">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single text wordmark */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-8">
         <button
           type="button"
           onClick={() => {
             setMobileOpen(false);
             onNavigate('catalog');
           }}
-          className="font-display text-lg sm:text-xl font-bold tracking-tight text-white hover:text-amber-400 transition-colors whitespace-nowrap shrink-0 text-left cursor-pointer"
+          aria-label="Sewa Jersey Pangkalpinang — halaman utama"
+          className="group inline-flex items-center gap-2.5 whitespace-nowrap text-left shrink-0 cursor-pointer"
         >
-          Sewa Jersey Pangkalpinang
+          <span className="block h-16 w-16 shrink-0 overflow-hidden rounded-full bg-[#080d1a] sm:h-[72px] sm:w-[72px]">
+            <img
+              src="/images/sewa-jersey-pangkalpinang-logo.png"
+              alt=""
+              aria-hidden="true"
+              className="h-full w-full object-contain"
+            />
+          </span>
+          <span className="flex flex-col leading-tight">
+            <span className="font-display text-sm sm:text-base font-bold tracking-tight text-white transition-colors group-hover:text-amber-400">
+              Sewa Jersey
+            </span>
+            <span className="text-[9px] font-semibold tracking-[0.2em] text-amber-400 sm:text-[10px]">
+              PANGKALPINANG
+            </span>
+          </span>
         </button>
 
         {/* Zone 2: Concise single-line navigation links */}

@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, ExternalLink, MapPin, Phone, Plus, Search } from 'lucide-react';
 import type { CartItem, Product, RentalLocation } from '../types';
-import { formatRupiah, getProductImage, HERO_IMAGE_URL } from '../utils/format';
+import {
+  formatRupiah,
+  getProductCartCapacity,
+  getProductImage,
+  HERO_IMAGE_URL,
+} from '../utils/format';
 import {
   DELIVERY_OUTSIDE_BASE_FEE,
   DELIVERY_OUTSIDE_FEE_PER_KM,
@@ -304,8 +309,9 @@ export function CatalogView({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredProducts.map((product) => {
               const qtyInCart = getQtyInCart(product.product_id);
-              const outOfStock = product.stock_available <= 0;
-              const maxReached = qtyInCart >= product.stock_available;
+              const cartCapacity = getProductCartCapacity(product);
+              const outOfStock = cartCapacity <= 0;
+              const maxReached = qtyInCart >= cartCapacity;
 
               return (
                 <article
@@ -344,6 +350,19 @@ export function CatalogView({
                       <p className="text-xs text-slate-400 line-clamp-2 leading-relaxed">
                         {product.description}
                       </p>
+                      {product.product_type === 'jersey' &&
+                        product.location_stocks &&
+                        product.location_stocks.length > 0 && (
+                          <p className="text-[11px] text-slate-400 leading-relaxed">
+                            Stok per outlet:{' '}
+                            {product.location_stocks
+                              .map(
+                                (stock) =>
+                                  `${stock.location_name}: ${stock.stock_total} jersey`
+                              )
+                              .join(' · ')}
+                          </p>
+                        )}
                     </div>
 
                     <div className="space-y-3 pt-3 border-t border-slate-800/80">

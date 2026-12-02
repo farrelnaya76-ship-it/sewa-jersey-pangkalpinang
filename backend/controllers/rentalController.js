@@ -387,15 +387,28 @@ export async function createRental(req, res) {
 
         const requestedQuantity =
           (requestedQuantityByProduct.get(productId) || 0) + qty;
+        const locationStock =
+          product.product_type === 'jersey'
+            ? mockDb.product_location_stock.find(
+                (stock) =>
+                  stock.product_id === productId &&
+                  stock.location_id === loc.location_id
+              )
+            : null;
         const reservedQuantity = getReservedQuantityForPeriod(
           mockDb.rentals,
           mockDb.rental_items,
           productId,
           start_date,
-          due_date
+          due_date,
+          product.product_type === 'jersey' ? loc.location_id : undefined
         );
-        const stockAvailable = detail
-          ? getAvailableQuantity(detail.stock_available, reservedQuantity)
+        const stockCapacity =
+          product.product_type === 'jersey'
+            ? locationStock?.stock_available
+            : detail?.stock_available;
+        const stockAvailable = stockCapacity !== undefined
+          ? getAvailableQuantity(stockCapacity, reservedQuantity)
           : 0;
         if (!detail || stockAvailable < requestedQuantity) {
           return res.status(409).json({
@@ -521,10 +534,18 @@ export async function createRental(req, res) {
         }
 
         const product = prodRows[0];
-        const detailTable = product.product_type === 'jersey' ? 'jersey_details' : 'ball_details';
+        const isJersey = product.product_type === 'jersey';
         const [detRows] = await conn.execute(
-          `SELECT stock_available FROM ${detailTable} WHERE product_id = ? FOR UPDATE`,
-          [productId]
+          isJersey
+            ? `SELECT stock_available
+               FROM product_location_stock
+               WHERE product_id = ? AND location_id = ?
+               FOR UPDATE`
+            : `SELECT stock_available
+               FROM ball_details
+               WHERE product_id = ?
+               FOR UPDATE`,
+          isJersey ? [productId, Number(loc.location_id)] : [productId]
         );
 
         const [reservationRows] = await conn.execute(
@@ -535,8 +556,11 @@ export async function createRental(req, res) {
              AND r.rental_status IN ('pending', 'confirmed', 'rented')
              AND r.start_date <= ?
              AND r.due_date >= ?
+             ${isJersey ? 'AND r.location_id = ?' : ''}
            FOR UPDATE`,
-          [productId, due_date, start_date]
+          isJersey
+            ? [productId, due_date, start_date, Number(loc.location_id)]
+            : [productId, due_date, start_date]
         );
         const reservedQuantity = reservationRows.reduce(
           (total, reservation) => total + Number(reservation.quantity),

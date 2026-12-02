@@ -58,6 +58,18 @@ CREATE TABLE IF NOT EXISTS rental_locations (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS product_location_stock (
+  product_id INT NOT NULL,
+  location_id INT NOT NULL,
+  stock_total INT NOT NULL DEFAULT 0,
+  stock_available INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (product_id, location_id),
+  CONSTRAINT fk_product_location_stock_product
+    FOREIGN KEY (product_id) REFERENCES products(product_id) ON DELETE CASCADE,
+  CONSTRAINT fk_product_location_stock_location
+    FOREIGN KEY (location_id) REFERENCES rental_locations(location_id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS rentals (
   rental_id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -121,10 +133,16 @@ INSERT INTO products (product_name, product_type, description, rental_price, sta
 ('Bola Futsal Ortuseight Gold Edition', 'ball', 'Bola latihan dan pertandingan indoor ukuran 4 dengan motif emas-navy.', 22000.00, 'active');
 
 INSERT INTO jersey_details (product_id, team_name, size, color, stock_total, stock_available) VALUES
-(1, 'Garuda Babel FC', 'M / L / XL', 'Navy & Emas', 18, 15),
-(2, 'Bangka United', 'M / L', 'Hijau Emerald & Putih', 15, 15),
-(3, 'Elang Timah PKP', 'L / XL', 'Merah Crimson & Hitam', 14, 14),
-(4, 'Nusantara Keeper', 'L', 'Navy Gelap', 6, 5);
+(1, 'Garuda Babel FC', 'All Size', 'Navy & Emas', 20, 20),
+(2, 'Bangka United', 'All Size', 'Hijau Emerald & Putih', 20, 20),
+(3, 'Elang Timah PKP', 'All Size', 'Merah Crimson & Hitam', 20, 20),
+(4, 'Nusantara Keeper', 'All Size', 'Navy Gelap', 20, 20);
+
+INSERT INTO product_location_stock (product_id, location_id, stock_total, stock_available)
+SELECT jd.product_id, loc.location_id, 10, 10
+FROM jersey_details jd
+CROSS JOIN rental_locations loc
+WHERE loc.is_active = TRUE;
 
 INSERT INTO ball_details (product_id, ball_size, brand, stock_total, stock_available) VALUES
 (5, 'Size 4 (Futsal Resmi)', 'Specs Indonesia', 10, 9),
